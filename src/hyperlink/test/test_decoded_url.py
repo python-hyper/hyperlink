@@ -50,6 +50,11 @@ class TestURL(HyperlinkTestCase):
                 [value],
             )
 
+    def test_roundtrip_iri_parameter_keys(self):
+        # type: () -> None
+        url = DecodedURL().set("a+b", "plus").set("a b", "space")
+        assert DecodedURL(url.to_iri()).query == url.query
+
     def test_roundtrip_uri_parameter_values(self):
         # type: () -> None
         """
