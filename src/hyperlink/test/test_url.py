@@ -1461,6 +1461,31 @@ class TestURL(HyperlinkTestCase):
             == "ftp://%25:%25@/%25%25%25/%25a%25b?%25=%25%25#%25"
         )
 
+    def test_normalize_encoded_dot_segments(self):
+        # type: () -> None
+
+        # RFC 3986 6.2.2 decodes unreserved percent escapes (6.2.2.2)
+        # before resolving dot segments (6.2.2.3), so "%2E" counts as "."
+        url = URL.from_text("http://example.com/a/%2E%2E/%2E%2E/etc/passwd")
+        assert url.normalize().path == ("etc", "passwd")
+
+        url = URL.from_text("http://example.com/a/%2e/b")
+        assert url.normalize().path == ("a", "b")
+
+        url = URL.from_text("http://example.com/a/.%2E/b")
+        assert url.normalize().path == ("b",)
+
+        url = URL.from_text("http://example.com/a/b/%2E%2E")
+        assert url.normalize().path == ("a", "")
+
+        # %2F is reserved, so it stays encoded and is not a separator
+        url = URL.from_text("http://example.com/a%2Fb/c")
+        assert url.normalize().path == ("a%2Fb", "c")
+
+        # normalize() is idempotent for these
+        once = URL.from_text("http://example.com/a/%2E%2E/b").normalize()
+        assert once.to_text() == once.normalize().to_text()
+
     def test_str(self):
         # type: () -> None
 
