@@ -1512,9 +1512,13 @@ class URL(object):
 
         if path:
             if self.path:
-                kw["path"] = [
-                    _dec_unres(p) for p in _resolve_dot_segments(self.path)
-                ]
+                # RFC 3986 6.2.2 orders percent-encoding normalization
+                # (6.2.2.2) before path segment normalization (6.2.2.3),
+                # so a segment like "%2E%2E" has to be decoded before the
+                # dot segments are resolved.
+                kw["path"] = _resolve_dot_segments(
+                    [_dec_unres(p) for p in self.path]
+                )
             else:
                 kw["path"] = (u"",)
         if query:
