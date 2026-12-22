@@ -139,6 +139,10 @@ ROUNDTRIP_TESTS = (
     "http://(%2525):(%2525)@example.com/(%2525)/?(%2525)=(%2525)#(%2525)",
     # colon in first part of schemeless relative url
     "first_seg_rel_path__colon%3Anotok/second_seg__colon%3Aok",
+    # spaces and non-ASCII in first part of schemeless relative url
+    "a b",
+    "a b/c d",
+    "café/latte",
 )
 
 
@@ -280,6 +284,17 @@ class TestURL(HyperlinkTestCase):
             ),
             "URL.from_text(%s)" % (repr("http://foo/bar?baz&k=v#frob"),),
         )
+
+    def test_repr_relative(self):
+        # type: () -> None
+        """
+        L{URL.__repr__} round-trips relative URLs without a scheme.
+        """
+        for text in ("a b", "a b/c d", "café/latte", "a%20b", "/a b"):
+            u = URL.from_text(text)
+            self.assertEqual(repr(u), "URL.from_text(%r)" % (text,))
+            self.assertEqual(eval(repr(u), {"URL": URL}), u)
+        self.assertEqual(URL.from_text("a b").to_uri().to_text(), "a%20b")
 
     def test_from_text(self):
         # type: () -> None
