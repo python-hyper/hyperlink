@@ -1461,6 +1461,22 @@ class TestURL(HyperlinkTestCase):
             == "ftp://%25:%25@/%25%25%25/%25a%25b?%25=%25%25#%25"
         )
 
+    def test_normalize_decodes_like_to_iri(self):
+        # normalize() must apply the decoding to_iri() applies, so that
+        # to_iri() does not change the equality of two URLs (issue #168)
+        url1 = URL.from_text(u"http://example.test./,")
+        url2 = URL.from_text(u"http://example.test./%2c")
+        assert url1 != url2
+        assert url1.to_iri() == url2.to_iri()
+        assert url1.normalize() == url2.normalize()
+
+        # percent-encoded delimiters stay encoded (uppercased)
+        delimited = URL.from_text(u"http://example.test/a%2fb?k%3d=v%26#x%23y")
+        assert (
+            delimited.normalize().to_text()
+            == u"http://example.test/a%2Fb?k%3D=v%26#x%23y"
+        )
+
     def test_str(self):
         # type: () -> None
 

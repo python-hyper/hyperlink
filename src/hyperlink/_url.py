@@ -208,6 +208,22 @@ def _make_decode_map(delims, allow_percent=False):
     return ret
 
 
+def _make_safe_decode_map(safe_chars, exclude=()):
+    # type: (Iterable[Text], Iterable[Text]) -> Mapping[bytes, bytes]
+    """Decode map for normalize(): only percent-encoded characters that
+    may appear literally in the component are decoded. Unlike the
+    to_iri() decode maps, this does not decode percent-encoded spaces
+    or non-ASCII characters, so the normalized URL remains a URI.
+    """
+    ret = {}
+    for char in safe_chars:
+        if char == u"%" or char in exclude:
+            continue
+        _hexord = "{0:02X}".format(ord(char)).encode("ascii")
+        ret[_hexord] = ret[_hexord.lower()] = char.encode("ascii")
+    return ret
+
+
 def _make_quote_map(safe_chars):
     # type: (Iterable[Text]) -> Mapping[Union[int, Text], Text]
     ret = {}  # type: Dict[Union[int, Text], Text]
@@ -233,6 +249,17 @@ _QUERY_VALUE_QUOTE_MAP = _make_quote_map(_QUERY_VALUE_SAFE)
 _QUERY_VALUE_DECODE_MAP = _make_decode_map(_QUERY_VALUE_DELIMS | set("+"))
 _FRAGMENT_QUOTE_MAP = _make_quote_map(_FRAGMENT_SAFE)
 _FRAGMENT_DECODE_MAP = _make_decode_map(_FRAGMENT_DELIMS)
+_USERINFO_NORMALIZE_DECODE_MAP = _make_safe_decode_map(_USERINFO_SAFE)
+_PATH_NORMALIZE_DECODE_MAP = _make_safe_decode_map(_PATH_SAFE)
+# "+" means a space in a query, so "%2B" (a literal plus) must not be
+# decoded to "+" there
+_QUERY_KEY_NORMALIZE_DECODE_MAP = _make_safe_decode_map(
+    _QUERY_KEY_SAFE, exclude=set(u"+")
+)
+_QUERY_VALUE_NORMALIZE_DECODE_MAP = _make_safe_decode_map(
+    _QUERY_VALUE_SAFE, exclude=set(u"+")
+)
+_FRAGMENT_NORMALIZE_DECODE_MAP = _make_safe_decode_map(_FRAGMENT_SAFE)
 _UNRESERVED_QUOTE_MAP = _make_quote_map(_UNRESERVED_CHARS)
 _UNRESERVED_DECODE_MAP = dict(
     [
@@ -1465,7 +1492,12 @@ class URL(object):
         """Return a new URL object with several standard normalizations
         applied:
 
-        * Decode unreserved characters (`RFC 3986 2.3`_)
+        * Decode percent-encoded characters that may appear literally
+          in the respective component, including unreserved characters
+          (`RFC 3986 2.3`_). This matches the decoding ``to_iri()``
+          applies to such characters, so ``normalize()`` does not leave
+          two URLs unequal that ``to_iri()`` would make equal; spaces
+          and non-ASCII characters stay percent-encoded.
         * Uppercase remaining percent-encoded octets (`RFC 3986 2.1`_)
         * Convert scheme and host casing to lowercase (`RFC 3986 3.2.2`_)
         * Resolve any "." and ".." references in the path (`RFC 3986 6.2.2.3`_)
@@ -1504,29 +1536,39 @@ class URL(object):
         if host:
             kw["host"] = self.host.lower()
 
-        def _dec_unres(target):
-            # type: (Text) -> Text
-            return _decode_unreserved(
-                target, normalize_case=True, encode_stray_percents=percents
+        def _dec(decode_map, target):
+            # type: (Mapping[bytes, bytes], Text) -> Text
+            return _percent_decode(
+                target,
+                normalize_case=True,
+                encode_stray_percents=percents,
+                _decode_map=decode_map,
             )
 
         if path:
             if self.path:
                 kw["path"] = [
-                    _dec_unres(p) for p in _resolve_dot_segments(self.path)
+                    _dec(_PATH_NORMALIZE_DECODE_MAP, p)
+                    for p in _resolve_dot_segments(self.path)
                 ]
             else:
                 kw["path"] = (u"",)
         if query:
             kw["query"] = [
-                (_dec_unres(k), _dec_unres(v) if v else v)
+                (
+                    _dec(_QUERY_KEY_NORMALIZE_DECODE_MAP, k),
+                    _dec(_QUERY_VALUE_NORMALIZE_DECODE_MAP, v) if v else v,
+                )
                 for k, v in self.query
             ]
         if fragment:
-            kw["fragment"] = _dec_unres(self.fragment)
+            kw["fragment"] = _dec(_FRAGMENT_NORMALIZE_DECODE_MAP, self.fragment)
         if userinfo:
             kw["userinfo"] = u":".join(
-                [_dec_unres(p) for p in self.userinfo.split(":", 1)]
+                [
+                    _dec(_USERINFO_NORMALIZE_DECODE_MAP, p)
+                    for p in self.userinfo.split(":", 1)
+                ]
             )
 
         return self.replace(**kw)
