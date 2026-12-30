@@ -3,6 +3,8 @@
 ## Next
 
 * CPython 3.9 added to test matrix
+* `URL.normalize()` now decodes percent-encoded characters that may
+  appear literally in each component, matching `to_iri()` (fixes #168)
 
 ## 21.0.0
 
